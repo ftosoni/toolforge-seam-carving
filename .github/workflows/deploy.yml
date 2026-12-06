@@ -21,4 +21,4 @@ jobs:
           become seam-carving toolforge webservice buildservice stop --mount=all
           become seam-carving toolforge build clean -y
           become seam-carving toolforge build start https://github.com/ftosoni/toolforge-seam-carving
-          become seam-carving toolforge webservice buildservice start --mount=all -m 6Gi
+          become seam-carving toolforge webservice buildservice start --mount=all -m 2Gi

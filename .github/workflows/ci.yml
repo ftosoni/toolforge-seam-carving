@@ -5,6 +5,12 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
+
+# Queue deploys instead of letting two pushes race each other on Toolforge.
+concurrency:
+  group: toolforge-deploy
+  cancel-in-progress: false
 
 jobs:
   build-and-test:
@@ -50,3 +56,89 @@ jobs:
       run: |
         cd seam-carving/build
         ctest --output-on-failure
+
+  deploy:
+    name: Deploy to Toolforge
+    needs: [ build-and-test ]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rebuild image and restart webservice
+        uses: appleboy/ssh-action@v1.2.2
+        with:
+          host: login.toolforge.org
+          username: supnabla
+          key: ${{ secrets.TOOLFORGE_SSH_KEY }}
+          port: 22
+          # `toolforge build start` streams the build log and only returns once the
+          # build finishes, so the restart below always picks up the new image.
+          request_pty: true
+          command_timeout: 30m
+          script: |
+            set -e
+            T="become seam-carving toolforge"
+            # `build clean` wipes ALL images, including the one the running pod uses. That is
+            # acceptable only because the pod keeps the already-pulled image: as long as we
+            # never restart the webservice without a fresh, successful build, the site stays
+            # up on the old version. Cleaning every run keeps Harbor usage bounded.
+            $T build clean -y
+            # `build start` can exit 0 even when the build fails, so check the status
+            # explicitly and retry transient failures. If the status line cannot be parsed
+            # we fail safe: the webservice is left untouched.
+            ok=0
+            for try in 1 2 3; do
+              $T build start https://github.com/ftosoni/toolforge-seam-carving || true
+              if $T build show | grep -Eiq '^[[:space:]]*status:[[:space:]]*(ok|succeeded)'; then
+                ok=1
+                break
+              fi
+              echo "Build failed (attempt ${try}/3), retrying in $((try * 60))s..." >&2
+              sleep $((try * 60))
+            done
+            if [ "$ok" != 1 ]; then
+              echo "Build failed 3 times: webservice NOT restarted, still serving the previous version." >&2
+              echo "Do not restart it manually until a build succeeds: its image has been cleaned." >&2
+              exit 1
+            fi
+            $T webservice buildservice stop --mount=all || true
+            $T webservice buildservice start --mount=all -m 2Gi
+
+      # `buildservice start` returns once the pod is scheduled, but start.sh still has to
+      # compile the C++ binary before uvicorn listens. Wait for the home page, then carve a
+      # small generated image end to end so a missing or broken binary fails the job.
+      - name: Wait for the webservice and run a smoke test
+        env:
+          URL: https://seam-carving.toolforge.org
+          UA: seam-carving-ci (https://github.com/ftosoni/toolforge-seam-carving)
+        run: |
+          healthy=0
+          for attempt in $(seq 1 60); do
+            if curl -fsS -o /dev/null -A "$UA" "$URL/"; then
+              echo "Webservice up after ${attempt} attempt(s)."
+              healthy=1
+              break
+            fi
+            sleep 10
+          done
+          if [ "$healthy" != 1 ]; then
+            echo "Webservice did not answer within 10 minutes." >&2
+            exit 1
+          fi
+          python3 - <<'PY'
+          import struct, zlib
+          w, h = 64, 48
+          rows = b"".join(b"\x00" + bytes(v for x in range(w) for v in (x * 4 % 256, y * 5 % 256, (x * y) % 256)) for y in range(h))
+          def chunk(t, d):
+              return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+          png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                 + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+          open("smoke.png", "wb").write(png)
+          PY
+          resp=$(curl -fsS --max-time 120 -A "$UA" -F "image=@smoke.png" -F width=48 "$URL/api/carve") || resp=""
+          if printf '%s' "$resp" | tail -n 1 | grep -q '"status": *"done"'; then
+            echo "Smoke test passed: /api/carve returned a carved image."
+          else
+            echo "Smoke test FAILED. Last lines of the response:" >&2
+            printf '%s\n' "$resp" | tail -n 3 | cut -c1-300 >&2
+            exit 1
+          fi

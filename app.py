@@ -53,8 +53,8 @@ def get_binary() -> str:
         try:
             print("Attempting to compile the C++ seam carving binary automatically...")
             build_dir = os.path.join(submodule_dir, "build")
-            subprocess.run(["cmake", "-B", build_dir, "-DCMAKE_BUILD_TYPE=Release"], cwd=submodule_dir, check=True)
-            subprocess.run(["cmake", "--build", build_dir, "--config", "Release"], cwd=submodule_dir, check=True)
+            subprocess.run(["cmake", "-B", build_dir, "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_TESTS=OFF", submodule_dir], check=True)
+            subprocess.run(["cmake", "--build", build_dir, "--config", "Release", "--target", "seam_carving"], check=True)
             
             for p in possible_paths:
                 if os.path.exists(p) and os.path.isfile(p):

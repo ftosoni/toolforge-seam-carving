@@ -33,8 +33,8 @@ if [ -n "$APT_DIR" ] && [ -d "$APT_DIR" ]; then
     export CXXFLAGS="-idirafter $APT_DIR/usr/include -idirafter $APT_DIR/usr/include/x86_64-linux-gnu ${CXXFLAGS:-}"
 fi
 
-cmake -B seam-carving/build -DCMAKE_BUILD_TYPE=Release seam-carving
-cmake --build seam-carving/build --config Release
+cmake -B seam-carving/build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF seam-carving
+cmake --build seam-carving/build --config Release --target seam_carving
 
 # Start the web service
 echo "Starting FastAPI server..."

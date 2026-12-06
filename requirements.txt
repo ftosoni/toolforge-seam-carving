@@ -1,3 +1,19 @@
-fastapi>=0.100.0
-uvicorn>=0.20.0
-python-multipart>=0.0.6
+# Pinned to the versions tested locally (Python 3.13).
+# Direct dependencies
+fastapi==0.137.2
+uvicorn==0.49.0
+python-multipart==0.0.32
+
+# Transitive dependencies
+annotated-doc==0.0.4
+annotated-types==0.7.0
+anyio==4.13.0
+click==8.3.1
+colorama==0.4.6; sys_platform == "win32"
+h11==0.16.0
+idna==3.10
+pydantic==2.13.4
+pydantic-core==2.46.4
+starlette==1.3.1
+typing-extensions==4.15.0
+typing-inspection==0.4.2

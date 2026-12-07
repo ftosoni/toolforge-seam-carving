@@ -14,4 +14,4 @@ bin/
 obj/
 
 # Wiki documentation
-Wiki.md
+Wiki.md*.egg-info/

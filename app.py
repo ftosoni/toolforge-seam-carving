@@ -41,6 +41,16 @@ def get_binary() -> str:
     if binary_path and os.path.exists(binary_path):
         return binary_path
 
+    # Binary compiled at install time by the local `backend` package (see requirements.txt)
+    try:
+        from seam_carving_bin import binary_path as packaged_binary_path
+        packaged = packaged_binary_path()
+    except ImportError:
+        packaged = None
+    if packaged:
+        binary_path = packaged
+        return binary_path
+
     # Search for compiled binary
     for p in possible_paths:
         if os.path.exists(p) and os.path.isfile(p):

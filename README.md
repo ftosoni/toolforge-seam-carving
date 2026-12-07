@@ -39,9 +39,9 @@ toolforge-seam-carving/
 │   ├── thirdparty/         # Header-only dependencies (stb_image, stb_image_write)
 │   └── CMakeLists.txt      # C++ CMake configuration file
 ├── app.py                  # FastAPI REST API wrapper & Static assets mount
-├── start.sh                # Toolforge startup script (linker path patching & CMake building)
+├── backend/                # Local Python package that compiles the C++ binary during pip install
+├── start.sh                # Toolforge startup script (starts Uvicorn)
 ├── Procfile                # Toolforge deployment process manager configuration
-├── project.toml            # Modern CNB buildpack apt dependencies specification
 ├── requirements.txt        # Python dependencies (FastAPI, Uvicorn, etc.)
 ├── robots.txt              # Search engine crawler directives
 └── sitemap.xml             # Sitemap config
@@ -93,10 +93,10 @@ toolforge build clean -y
 # Start the build pipeline
 toolforge build start https://github.com/ftosoni/toolforge-seam-carving
 ```
-The build service will parse `project.toml`, install `cmake`, `g++`, `make`, and `build-essential` libraries, and compile the container.
+The build service installs the Python dependencies from `requirements.txt`, including the local `backend` package, which compiles the C++ binary (statically linked) at build time: the runtime image has no compiler.
 
 ### 3. Launch and Monitor
-Start the web service and tail the logs. The `start.sh` entrypoint script will automatically patch the buildpack's linker scripts and compile the C++ binary:
+Start the web service and tail the logs. The `start.sh` entrypoint script starts Uvicorn:
 ```bash
 # Start webservice
 toolforge webservice buildservice start --mount=all
